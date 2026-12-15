@@ -1,4 +1,5 @@
 import logging
+import json
 from typing import Optional, Tuple, Dict
 import time
 from models.domain import RateLimitType
@@ -62,15 +63,19 @@ class RateLimiter:
         bucket_data = await self.redis.get(redis_key)
         if bucket_data is None:
             # Initialize bucket
+            # The first request consumes one token, just like every subsequent request.
             bucket = {
-                'tokens': rate_limit_value,
+                'tokens': max(0, rate_limit_value - 1),
                 'last_update': now
             }
-            await self.redis.setex(redis_key, self._get_ttl_seconds(rate_limit_type), str(bucket))
-            return False
+            await self.redis.setex(
+                redis_key,
+                self._get_ttl_seconds(rate_limit_type),
+                json.dumps(bucket),
+            )
+            return rate_limit_value < 1
 
         # Parse bucket data
-        import json
         bucket = json.loads(bucket_data)
         time_passed = now - bucket['last_update']
         
@@ -88,7 +93,6 @@ class RateLimiter:
 
         # Consume a token
         bucket['tokens'] -= 1
-        import json
         await self.redis.setex(redis_key, self._get_ttl_seconds(rate_limit_type), json.dumps(bucket))
         return False
 
