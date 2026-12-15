@@ -55,7 +55,7 @@ async def test_second_request_reads_bucket_and_consumes_last_token(limiter, monk
     monkeypatch.setattr(rate_limiter_module.time, "time", lambda: now[0])
 
     assert await instance.is_rate_limited("shop.example") is False
-    now[0] = 101.0
+    # Keep time fixed: this test checks token consumption, not refill behavior.
     assert await instance.is_rate_limited("shop.example") is False
 
     key = instance._get_redis_key("shop.example", RateLimitType.MINUTE)
