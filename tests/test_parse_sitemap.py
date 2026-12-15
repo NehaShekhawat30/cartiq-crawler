@@ -49,3 +49,38 @@ async def test_sitemap_index_yields_sitemaps():
 async def test_malformed_xml_is_an_error_not_an_exception():
     result = await parse_sitemap("<urlset><url>", domain_id=1)
     assert result["status"] == "error"
+
+
+@pytest.mark.asyncio
+async def test_urlset_skips_missing_and_blank_locations():
+    sitemap = """<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <url><loc> https://example.com/valid </loc></url>
+      <url><lastmod>2026-01-01</lastmod></url>
+      <url><loc>   </loc></url>
+    </urlset>"""
+
+    result = await parse_sitemap(sitemap, domain_id=1)
+
+    assert result["status"] == "success"
+    assert result["urls_found"] == 1
+    assert result["urls_skipped"] == 2
+    assert result["urls"][0]["url"] == "https://example.com/valid"
+    rows = await stored("https://example.com/valid")
+    assert [row.url for row in rows] == ["https://example.com/valid"]
+
+
+@pytest.mark.asyncio
+async def test_sitemap_index_skips_blank_location_and_keeps_valid_entries():
+    sitemap = """<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <sitemap><loc>https://example.com/sitemap-valid.xml</loc></sitemap>
+      <sitemap><loc> </loc></sitemap>
+      <sitemap><lastmod>2026-01-01</lastmod></sitemap>
+    </sitemapindex>"""
+
+    result = await parse_sitemap(sitemap, domain_id=1)
+
+    assert result["status"] == "success"
+    assert result["urls_found"] == 1
+    assert result["urls_skipped"] == 2
+    rows = await stored("https://example.com/sitemap-valid.xml")
+    assert [row.url for row in rows] == ["https://example.com/sitemap-valid.xml"]
